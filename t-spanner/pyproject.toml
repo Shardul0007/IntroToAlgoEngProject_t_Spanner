@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tspanner"
+version = "0.1.0"
+description = "Weighted t-spanner constructions and evaluation tooling"
+readme = "README.md"
+requires-python = ">=3.10"
+
+# Keep runtime deps in requirements.txt as well; this enables `pip install -e .`.
+dependencies = [
+  "typer>=0.9",
+  "matplotlib>=3.8",
+  "networkx>=3.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+tspanner = "tspanner.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "code"}
+
+[tool.setuptools.packages.find]
+where = ["code"]

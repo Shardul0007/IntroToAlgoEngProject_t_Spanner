@@ -1,0 +1,22 @@
+{
+  "algorithm": "thorup_zwick_like",
+  "t": 5,
+  "n": 12,
+  "original_edges": 45,
+  "total_edges": 13,
+  "runtime_ms": 0.9865000029094517,
+  "k": 3,
+  "repaired_edges": 0,
+  "random_seed": 528,
+  "check_status": "YES",
+  "check_t": 5,
+  "check_n": 12,
+  "check_original_edges": 45,
+  "check_spanner_edges": 13,
+  "check_max_stretch": 1.76,
+  "check_avg_stretch": 1.0444636069349635,
+  "check_violating_pairs": 0,
+  "check_disconnected_pairs_original": 0,
+  "check_disconnected_pairs_spanner": 0,
+  "check_sparsity_ratio": 0.28888888888888886
+}

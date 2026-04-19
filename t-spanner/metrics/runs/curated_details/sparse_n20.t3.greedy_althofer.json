@@ -1,0 +1,22 @@
+{
+  "algorithm": "greedy_althofer",
+  "t": 3,
+  "n": 20,
+  "original_edges": 30,
+  "total_edges": 20,
+  "runtime_ms": 0.2924999571405351,
+  "k": null,
+  "repaired_edges": 0,
+  "random_seed": null,
+  "check_status": "YES",
+  "check_t": 3,
+  "check_n": 20,
+  "check_original_edges": 30,
+  "check_spanner_edges": 20,
+  "check_max_stretch": 2.982142857142857,
+  "check_avg_stretch": 1.2784001197433943,
+  "check_violating_pairs": 0,
+  "check_disconnected_pairs_original": 0,
+  "check_disconnected_pairs_spanner": 0,
+  "check_sparsity_ratio": 0.6666666666666666
+}

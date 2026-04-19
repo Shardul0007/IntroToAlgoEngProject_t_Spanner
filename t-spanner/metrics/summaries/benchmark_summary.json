@@ -1,0 +1,164 @@
+[
+  {
+    "algorithm": "baswana_sen",
+    "t": 3,
+    "samples": 8,
+    "avg_runtime_ms": 1.1733749925042503,
+    "avg_edges": 166.625,
+    "avg_max_stretch": 1.2994791666666667,
+    "avg_sparsity_ratio": 0.7459923650104585
+  },
+  {
+    "algorithm": "baswana_sen",
+    "t": 5,
+    "samples": 8,
+    "avg_runtime_ms": 1.428437521099113,
+    "avg_edges": 134.5,
+    "avg_max_stretch": 1.3133957560296847,
+    "avg_sparsity_ratio": 0.684783997650463
+  },
+  {
+    "algorithm": "baswana_sen",
+    "t": 7,
+    "samples": 8,
+    "avg_runtime_ms": 1.7704749989206903,
+    "avg_edges": 146.75,
+    "avg_max_stretch": 1.280249384236453,
+    "avg_sparsity_ratio": 0.7069217900744804
+  },
+  {
+    "algorithm": "distributed_baswana_sen",
+    "t": 3,
+    "samples": 8,
+    "avg_runtime_ms": 1.16063749010209,
+    "avg_edges": 162.625,
+    "avg_max_stretch": 1.2394484884254706,
+    "avg_sparsity_ratio": 0.7390783095800133
+  },
+  {
+    "algorithm": "distributed_baswana_sen",
+    "t": 5,
+    "samples": 8,
+    "avg_runtime_ms": 1.4232749963412061,
+    "avg_edges": 142.75,
+    "avg_max_stretch": 1.0609472049689441,
+    "avg_sparsity_ratio": 0.7021605467604056
+  },
+  {
+    "algorithm": "distributed_baswana_sen",
+    "t": 7,
+    "samples": 8,
+    "avg_runtime_ms": 1.5653249865863472,
+    "avg_edges": 143.75,
+    "avg_max_stretch": 1.3027899184149185,
+    "avg_sparsity_ratio": 0.7027051678489674
+  },
+  {
+    "algorithm": "external_memory_baswana_sen",
+    "t": 3,
+    "samples": 8,
+    "avg_runtime_ms": 1.2668749841395766,
+    "avg_edges": 167.0,
+    "avg_max_stretch": 1.2183333333333333,
+    "avg_sparsity_ratio": 0.7465539913293908
+  },
+  {
+    "algorithm": "external_memory_baswana_sen",
+    "t": 5,
+    "samples": 8,
+    "avg_runtime_ms": 1.5146500227274373,
+    "avg_edges": 154.25,
+    "avg_max_stretch": 1.2712535572442694,
+    "avg_sparsity_ratio": 0.7235872620423137
+  },
+  {
+    "algorithm": "external_memory_baswana_sen",
+    "t": 7,
+    "samples": 8,
+    "avg_runtime_ms": 1.6889000035007484,
+    "avg_edges": 156.75,
+    "avg_max_stretch": 1.0910150375939849,
+    "avg_sparsity_ratio": 0.7276070538339163
+  },
+  {
+    "algorithm": "greedy_althofer",
+    "t": 3,
+    "samples": 8,
+    "avg_runtime_ms": 22.662674993625842,
+    "avg_edges": 43.125,
+    "avg_max_stretch": 2.7868965848702785,
+    "avg_sparsity_ratio": 0.36860392312347606
+  },
+  {
+    "algorithm": "greedy_althofer",
+    "t": 5,
+    "samples": 8,
+    "avg_runtime_ms": 21.593237499473616,
+    "avg_edges": 39.625,
+    "avg_max_stretch": 4.247987002956883,
+    "avg_sparsity_ratio": 0.34494369858538393
+  },
+  {
+    "algorithm": "greedy_althofer",
+    "t": 7,
+    "samples": 8,
+    "avg_runtime_ms": 21.503099997062236,
+    "avg_edges": 39.125,
+    "avg_max_stretch": 4.940184666523953,
+    "avg_sparsity_ratio": 0.3405884687963199
+  },
+  {
+    "algorithm": "parallel_crcw_baswana_sen",
+    "t": 3,
+    "samples": 8,
+    "avg_runtime_ms": 1.1214374972041696,
+    "avg_edges": 172.375,
+    "avg_max_stretch": 1.202340367965368,
+    "avg_sparsity_ratio": 0.7549110972446356
+  },
+  {
+    "algorithm": "parallel_crcw_baswana_sen",
+    "t": 5,
+    "samples": 8,
+    "avg_runtime_ms": 1.3917749893153086,
+    "avg_edges": 146.0,
+    "avg_max_stretch": 1.3440393701340185,
+    "avg_sparsity_ratio": 0.6998024827910907
+  },
+  {
+    "algorithm": "parallel_crcw_baswana_sen",
+    "t": 7,
+    "samples": 8,
+    "avg_runtime_ms": 1.7505249925306998,
+    "avg_edges": 146.25,
+    "avg_max_stretch": 1.1255122180451127,
+    "avg_sparsity_ratio": 0.7072692520168903
+  },
+  {
+    "algorithm": "thorup_zwick_like",
+    "t": 3,
+    "samples": 8,
+    "avg_runtime_ms": 47.99362499761628,
+    "avg_edges": 72.875,
+    "avg_max_stretch": 1.5526120692886625,
+    "avg_sparsity_ratio": 0.5350568976912469
+  },
+  {
+    "algorithm": "thorup_zwick_like",
+    "t": 5,
+    "samples": 8,
+    "avg_runtime_ms": 48.488800013728905,
+    "avg_edges": 66.75,
+    "avg_max_stretch": 1.7692008798215595,
+    "avg_sparsity_ratio": 0.5048865177148579
+  },
+  {
+    "algorithm": "thorup_zwick_like",
+    "t": 7,
+    "samples": 8,
+    "avg_runtime_ms": 46.655162499519065,
+    "avg_edges": 64.25,
+    "avg_max_stretch": 2.2724474880101657,
+    "avg_sparsity_ratio": 0.4933059230366471
+  }
+]
