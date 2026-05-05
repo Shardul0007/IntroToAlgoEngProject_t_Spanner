@@ -5,5 +5,4 @@
 *.pyd
 
 */venv/*
-
-*/results/*
+.venv/

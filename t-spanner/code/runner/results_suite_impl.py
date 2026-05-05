@@ -15,6 +15,7 @@ from generators import (
 )
 from utils.graph import WeightedGraph, write_graph
 from utils.plotting import create_standard_plots
+from utils.complexity import stretch_from_k
 from .runner import ALGORITHM_NAMES, run_algorithm
 
 
@@ -37,10 +38,8 @@ def _safe_probability_label(value: float) -> str:
     return str(value).replace(".", "p")
 
 
-def _safe_t_label(value: float) -> str:
-    if float(value).is_integer():
-        return str(int(value))
-    return str(value).replace(".", "p")
+def _safe_k_label(value: int) -> str:
+    return str(int(value))
 
 
 def _family_n_values_for_profile(profile: str) -> dict[str, tuple[int, ...]]:
@@ -158,7 +157,7 @@ def _clean_output_root(out_root: Path) -> None:
 def run_results_suite(
     out_root: Path,
     n_values: list[int] | None,
-    t_values: list[float],
+    k_values: list[int],
     graphs_per_family: int,
     erdos_probabilities: list[float],
     erdos_max_expected_degree: float,
@@ -186,12 +185,14 @@ def run_results_suite(
 
     all_rows: list[dict[str, object]] = []
     plot_outputs: dict[str, list[str]] = {}
+    stretch_values = [stretch_from_k(k) for k in k_values]
     manifest = {
         "algorithms": list(ALGORITHM_NAMES),
         "families": [asdict(spec) for spec in family_specs],
         "n_values": list(n_values or []),
         "n_values_by_family": {spec.name: list(spec.n_values) for spec in family_specs},
-        "t_values": t_values,
+        "k_values": k_values,
+        "stretch_values": stretch_values,
         "erdos_probabilities": erdos_probabilities,
         "erdos_max_expected_degree": erdos_max_expected_degree,
         "size_profile": size_profile,
@@ -226,13 +227,14 @@ def run_results_suite(
                 write_graph(graph, graph_path)
 
                 for algo_idx, algorithm in enumerate(ALGORITHM_NAMES):
-                    for t in t_values:
-                        if algorithm == "three_spanner" and abs(float(t) - 3.0) > 1e-9:
+                    for k in k_values:
+                        if algorithm == "three_spanner" and k != 2:
                             continue
-                        run_seed = graph_seed + 100 * algo_idx + int(round(t * 1000.0))
-                        spanner, metrics = run_algorithm(algorithm, graph, t=t, seed=run_seed)
+                        stretch = stretch_from_k(k)
+                        run_seed = graph_seed + 100 * algo_idx + int(round(stretch * 1000.0))
+                        spanner, metrics = run_algorithm(algorithm, graph, k=k, seed=run_seed)
 
-                        stem = f"{base_name}.t{_safe_t_label(t)}.{algorithm}"
+                        stem = f"{base_name}.k{_safe_k_label(k)}.{algorithm}"
                         spanner_path = family_spanner_dir / f"{stem}.txt"
                         metrics_path = family_metrics_dir / f"{stem}.json"
                         write_graph(spanner, spanner_path)
@@ -246,14 +248,15 @@ def run_results_suite(
                             "spanner_path": str(spanner_path),
                             "metrics_path": str(metrics_path),
                             "algorithm": algorithm,
-                            "t": t,
+                            "k": k,
+                            "t": stretch,
                             "seed": run_seed,
                             **metrics,
                         }
                         family_rows.append(row)
                         all_rows.append(row)
                         print(
-                            f"[{spec.name}] graph={base_name} t={t} algo={algorithm} "
+                            f"[{spec.name}] graph={base_name} k={k} t={stretch} algo={algorithm} "
                             f"status={metrics.get('check_status')} max_stretch={metrics.get('check_max_stretch')}"
                         )
 
@@ -278,7 +281,7 @@ def run_results_suite(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Benchmark all retained t-spanner algorithms on the built-in weighted graph families."
+        description="Benchmark all retained spanner algorithms using Baswana–Sen k values."
     )
     parser.add_argument("--out-root", default="results", help="results output directory")
     parser.add_argument(
@@ -292,7 +295,7 @@ def main() -> None:
         default="practical",
         help="family-aware default size sweep when --n-values is not provided",
     )
-    parser.add_argument("--t-values", default="1,1.5,2,3,5,10", help="comma-separated stretch values")
+    parser.add_argument("--k-values", default="1,2,3,4,5", help="comma-separated Baswana–Sen k values")
     parser.add_argument("--graphs-per-family", type=int, default=3, help="graphs per family and graph size")
     parser.add_argument(
         "--erdos-probabilities",
@@ -314,7 +317,7 @@ def main() -> None:
     run_results_suite(
         out_root=Path(args.out_root),
         n_values=parse_csv_ints(args.n_values) if args.n_values.strip() else None,
-        t_values=parse_csv_floats(args.t_values),
+        k_values=parse_csv_ints(args.k_values),
         graphs_per_family=args.graphs_per_family,
         erdos_probabilities=parse_csv_floats(args.erdos_probabilities),
         erdos_max_expected_degree=args.erdos_max_expected_degree,

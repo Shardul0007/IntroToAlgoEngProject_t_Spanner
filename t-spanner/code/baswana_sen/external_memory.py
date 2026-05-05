@@ -8,16 +8,15 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from utils.complexity import linear_space_work_units, odd_stretch_size_upper_bound, odd_stretch_to_k
+from utils.complexity import baswana_size_upper_bound, linear_space_work_units, stretch_from_k
 from utils.graph import INF, WeightedGraph
-from utils.repair import augment_to_t_spanner
 
 
 @dataclass
 class ExternalMemoryRunStats:
     algorithm: str
-    t: float
     k: int
+    t: float
     n: int
     original_edges: int
     phase1_edges: int
@@ -27,7 +26,6 @@ class ExternalMemoryRunStats:
     phase2_time_ms: float
     total_time_ms: float
     final_cluster_count: int
-    repaired_edges: int = 0
     random_seed: int | None = None
     block_size_edges: int = 4096
     scan_passes: int = 0
@@ -153,20 +151,20 @@ def _sort_edges_in_external_memory(
 
 def external_memory_baswana_sen_spanner(
     graph: WeightedGraph,
-    t: float,
+    k: int,
     block_size_edges: int = 4096,
     seed: int | None = None,
-    repair: bool = True,
 ) -> tuple[WeightedGraph, ExternalMemoryRunStats]:
     """
     External-memory Baswana-Sen spanner using Aggarwal-Vitter I/O model.
     Simulates disk blocks and uses external sorting for edge processing.
     """
-    if t < 1:
-        raise ValueError("t must be >= 1")
+    if k < 1:
+        raise ValueError("k must be >= 1")
 
     n = graph.n
-    k = odd_stretch_to_k(t)
+    k = int(k)
+    stretch = stretch_from_k(k)
     rng = random.Random(seed)
     sample_probability = n ** (-1.0 / k) if k > 0 else 1.0
 
@@ -308,10 +306,6 @@ def external_memory_baswana_sen_spanner(
     phase2_end = time.perf_counter()
     phase2_edges = spanner.edge_count() - phase1_edges
 
-    repaired_edges = 0
-    if repair:
-        repaired_edges = augment_to_t_spanner(graph, spanner, t)
-
     total_edges = spanner.edge_count()
     phase1_ms = (phase1_end - phase1_start) * 1000.0
     phase2_ms = (phase2_end - phase2_start) * 1000.0
@@ -324,14 +318,14 @@ def external_memory_baswana_sen_spanner(
     items = graph.edge_count() + graph.n
     blocks_per_pass = math.ceil(max(1, items) / max(1, block_size_edges))
     block_transfers_estimate = blocks_per_pass * (theoretical_scan_passes + theoretical_sort_passes)
-    baseline_size_upper_bound = odd_stretch_size_upper_bound(n, t)
+    baseline_size_upper_bound = baswana_size_upper_bound(n, k)
 
     buffer.cleanup()
 
     stats = ExternalMemoryRunStats(
         algorithm="external_memory",
-        t=t,
         k=k,
+        t=stretch,
         n=n,
         original_edges=graph.edge_count(),
         phase1_edges=phase1_edges,
@@ -341,7 +335,6 @@ def external_memory_baswana_sen_spanner(
         phase2_time_ms=phase2_ms,
         total_time_ms=total_time_ms,
         final_cluster_count=len(previous_cluster_centers) if k > 1 else n,
-        repaired_edges=repaired_edges,
         random_seed=seed,
         block_size_edges=block_size_edges,
         scan_passes=total_scan_passes,

@@ -10,23 +10,24 @@ from baswana_sen import (
     parallel_baswana_sen_spanner,
     baswana_sen_spanner,
 )
+from utils.complexity import stretch_from_k
 from utils.graph import WeightedGraph
 from greedy import greedy_althofer_spanner
 from three_spanner import three_spanner_spanner
 
 _ALGORITHM_IMPLS = {
-    "greedy_althofer": lambda graph, t, seed, repair: greedy_althofer_spanner(graph=graph, t=t),
-    "baswana_sen": lambda graph, t, seed, repair: baswana_sen_spanner(graph=graph, t=t, seed=seed, repair=repair),
-    "external_memory": lambda graph, t, seed, repair: external_memory_baswana_sen_spanner(
-        graph=graph, t=t, seed=seed, repair=repair
+    "greedy_althofer": lambda graph, t, seed: greedy_althofer_spanner(graph=graph, t=t),
+    "baswana_sen": lambda graph, k, seed: baswana_sen_spanner(graph=graph, k=k, seed=seed),
+    "external_memory": lambda graph, k, seed: external_memory_baswana_sen_spanner(
+        graph=graph, k=k, seed=seed
     ),
-    "distributed": lambda graph, t, seed, repair: distributed_baswana_sen_spanner(
-        graph=graph, t=t, seed=seed, repair=repair
+    "distributed": lambda graph, k, seed: distributed_baswana_sen_spanner(
+        graph=graph, k=k, seed=seed
     ),
-    "parallel": lambda graph, t, seed, repair: parallel_baswana_sen_spanner(
-        graph=graph, t=t, seed=seed, repair=repair
+    "parallel": lambda graph, k, seed: parallel_baswana_sen_spanner(
+        graph=graph, k=k, seed=seed
     ),
-    "three_spanner": lambda graph, t, seed, repair: three_spanner_spanner(graph=graph, t=t, seed=seed, repair=repair),
+    "three_spanner": lambda graph, t, seed: three_spanner_spanner(graph=graph, t=t, seed=seed, repair=False),
 }
 
 ALGORITHM_NAMES = tuple(_ALGORITHM_IMPLS.keys())
@@ -46,26 +47,36 @@ def _stats_to_dict(stats: Any) -> dict[str, Any]:
 def run_algorithm(
     algorithm: str,
     graph: WeightedGraph,
-    t: float,
+    k: int,
     seed: int | None = None,
     *,
-    repair: bool = True,
     check: bool = True,
 ) -> tuple[WeightedGraph, dict[str, Any]]:
     if algorithm not in _ALGORITHM_NAME_SET:
         raise ValueError(f"unknown algorithm '{algorithm}'")
 
-    spanner, stats_obj = _ALGORITHM_IMPLS[algorithm](graph, t, seed, repair)
+    k = int(k)
+    if k < 1:
+        raise ValueError("k must be >= 1")
+
+    stretch = stretch_from_k(k)
+    if algorithm == "three_spanner" and k != 2:
+        raise ValueError("three_spanner is only defined for k=2 (t=3)")
+
+    if algorithm in {"baswana_sen", "external_memory", "distributed", "parallel"}:
+        spanner, stats_obj = _ALGORITHM_IMPLS[algorithm](graph, k, seed)
+    else:
+        spanner, stats_obj = _ALGORITHM_IMPLS[algorithm](graph, stretch, seed)
     stats = _stats_to_dict(stats_obj)
 
     if check:
-        checker = check_t_spanner(graph, spanner, t).to_dict()
+        checker = check_t_spanner(graph, spanner, stretch).to_dict()
         stats.update({f"check_{key}": value for key, value in checker.items()})
     else:
         stats.update(
             {
                 "check_status": "SKIPPED",
-                "check_t": t,
+                "check_t": stretch,
                 "check_n": graph.n,
                 "check_original_edges": graph.edge_count(),
                 "check_spanner_edges": spanner.edge_count(),

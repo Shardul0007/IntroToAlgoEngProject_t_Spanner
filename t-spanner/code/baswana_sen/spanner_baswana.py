@@ -6,19 +6,18 @@ from dataclasses import asdict, dataclass
 
 from utils.complexity import (
     baswana_time_work_units,
+    baswana_size_upper_bound,
     linear_space_work_units,
-    odd_stretch_size_upper_bound,
-    odd_stretch_to_k,
+    stretch_from_k,
 )
 from utils.graph import INF, WeightedGraph
-from utils.repair import augment_to_t_spanner
 
 
 @dataclass
 class BaswanaSenRunStats:
     algorithm: str
-    t: float
     k: int
+    t: float
     n: int
     original_edges: int
     phase1_edges: int
@@ -28,7 +27,6 @@ class BaswanaSenRunStats:
     phase2_time_ms: float
     total_time_ms: float
     final_cluster_count: int
-    repaired_edges: int = 0
     random_seed: int | None = None
     baseline_time_big_o: str = "O(km) expected"
     baseline_size_big_o: str = "O(k n^(1+1/k)) expected, with t = 2k-1"
@@ -99,15 +97,15 @@ def _remove_vertex_edges_to_clusters(
 
 def baswana_sen_spanner(
     graph: WeightedGraph,
-    t: float,
+    k: int,
     seed: int | None = None,
-    repair: bool = True,
 ) -> tuple[WeightedGraph, BaswanaSenRunStats]:
-    if t < 1:
-        raise ValueError("t must be >= 1")
+    if k < 1:
+        raise ValueError("k must be >= 1")
 
     n = graph.n
-    k = odd_stretch_to_k(t)
+    k = int(k)
+    stretch = stretch_from_k(k)
     rng = random.Random(seed)
     residual = graph.copy().adj
     cluster_of = [0] + [vertex for vertex in range(1, n + 1)]
@@ -202,21 +200,17 @@ def baswana_sen_spanner(
     phase2_end = time.perf_counter()
     phase2_edges = spanner.edge_count() - phase1_edges
 
-    repaired_edges = 0
-    if repair:
-        repaired_edges = augment_to_t_spanner(graph, spanner, t)
-
     total_edges = spanner.edge_count()
     phase1_ms = (phase1_end - phase1_start) * 1000.0
     phase2_ms = (phase2_end - phase2_start) * 1000.0
     m = graph.edge_count()
-    baseline_time_work_units = baswana_time_work_units(m, t)
-    baseline_size_upper_bound = odd_stretch_size_upper_bound(n, t)
+    baseline_time_work_units = baswana_time_work_units(m, k)
+    baseline_size_upper_bound = baswana_size_upper_bound(n, k)
     baseline_space_work_units = linear_space_work_units(n, m)
     stats = BaswanaSenRunStats(
         algorithm="baswana_sen",
-        t=t,
         k=k,
+        t=stretch,
         n=n,
         original_edges=m,
         phase1_edges=phase1_edges,
@@ -226,7 +220,6 @@ def baswana_sen_spanner(
         phase2_time_ms=phase2_ms,
         total_time_ms=phase1_ms + phase2_ms,
         final_cluster_count=len(previous_cluster_centers) if k > 1 else n,
-        repaired_edges=repaired_edges,
         random_seed=seed,
         baseline_time_work_units=baseline_time_work_units,
         baseline_size_upper_bound=baseline_size_upper_bound,

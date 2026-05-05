@@ -7,16 +7,15 @@ import time
 from dataclasses import asdict, dataclass
 from concurrent.futures import ThreadPoolExecutor
 
-from utils.complexity import linear_space_work_units, odd_stretch_size_upper_bound, odd_stretch_to_k
+from utils.complexity import baswana_size_upper_bound, linear_space_work_units, stretch_from_k
 from utils.graph import INF, WeightedGraph
-from utils.repair import augment_to_t_spanner
 
 
 @dataclass
 class ParallelCRCWRunStats:
     algorithm: str
-    t: float
     k: int
+    t: float
     n: int
     original_edges: int
     phase1_edges: int
@@ -26,7 +25,6 @@ class ParallelCRCWRunStats:
     phase2_time_ms: float
     total_time_ms: float
     final_cluster_count: int
-    repaired_edges: int = 0
     random_seed: int | None = None
     processors_used: int = 0
     pram_time_steps_estimate: int = 0
@@ -85,17 +83,28 @@ def _process_vertex_parallel(
     is_sampled_cluster: list[bool],
     cluster_of: list[int],
     lock: threading.Lock,
-) -> tuple[list[tuple[int, int, float]], set[int]]:
-    """Process a single vertex in parallel. Returns edges to add and clusters to mark for removal."""
+) -> tuple[list[tuple[int, int, float]], set[int], int, tuple[int, int, float] | None, int | None]:
+    """Process a single vertex in parallel.
+
+    Returns:
+    - edges to add to spanner,
+    - cluster ids whose incident edges from ``vertex`` should be removed,
+    - new cluster id for ``vertex`` (0 means unchanged),
+    - sampled tree edge to persist for next round,
+    - nearest sampled neighbor edge endpoint to remove from residual.
+    """
     edges_to_add: list[tuple[int, int, float]] = []
     clusters_to_remove: set[int] = set()
+    new_cluster_id = 0
+    sampled_tree_edge: tuple[int, int, float] | None = None
+    nearest_neighbor_to_remove: int | None = None
 
     if is_sampled_cluster[cluster_of[vertex]]:
-        return edges_to_add, clusters_to_remove
+        return edges_to_add, clusters_to_remove, new_cluster_id, sampled_tree_edge, nearest_neighbor_to_remove
 
     nearest_sampled_cluster = 0
     nearest_sampled_edge: tuple[int, float] | None = None
-    for neighbor, weight in residual[vertex].items():
+    for neighbor, weight in list(residual[vertex].items()):
         neighbor_cluster = cluster_of[neighbor]
         if not is_sampled_cluster[neighbor_cluster]:
             continue
@@ -107,9 +116,12 @@ def _process_vertex_parallel(
         for neighbor, weight in _min_edges_by_cluster(residual, vertex, cluster_of).values():
             edges_to_add.append((vertex, neighbor, weight))
         clusters_to_remove = {cluster_of[neighbor] for neighbor in list(residual[vertex].keys())}
-        return edges_to_add, clusters_to_remove
+        return edges_to_add, clusters_to_remove, new_cluster_id, sampled_tree_edge, nearest_neighbor_to_remove
 
     nearest_neighbor, nearest_weight = nearest_sampled_edge
+    new_cluster_id = nearest_sampled_cluster
+    sampled_tree_edge = (vertex, nearest_neighbor, nearest_weight)
+    nearest_neighbor_to_remove = nearest_neighbor
     edges_to_add.append((vertex, nearest_neighbor, nearest_weight))
 
     closest_edges = _min_edges_by_cluster(residual, vertex, cluster_of)
@@ -126,25 +138,25 @@ def _process_vertex_parallel(
         edges_to_add.append((vertex, neighbor, weight))
 
     clusters_to_remove = marked_clusters
-    return edges_to_add, clusters_to_remove
+    return edges_to_add, clusters_to_remove, new_cluster_id, sampled_tree_edge, nearest_neighbor_to_remove
 
 
 def parallel_baswana_sen_spanner(
     graph: WeightedGraph,
-    t: float,
+    k: int,
     num_threads: int = 4,
     seed: int | None = None,
-    repair: bool = True,
 ) -> tuple[WeightedGraph, ParallelCRCWRunStats]:
     """
     Parallel Baswana-Sen spanner using thread pool for vertex processing.
     Uses CRCW PRAM model with thread-safe synchronization.
     """
-    if t < 1:
-        raise ValueError("t must be >= 1")
+    if k < 1:
+        raise ValueError("k must be >= 1")
 
     n = graph.n
-    k = odd_stretch_to_k(t)
+    k = int(k)
+    stretch = stretch_from_k(k)
     rng = random.Random(seed)
     residual = graph.copy().adj
     cluster_of = [0] + [vertex for vertex in range(1, n + 1)]
@@ -189,18 +201,25 @@ def parallel_baswana_sen_spanner(
                 )
                 futures[vertex] = future
 
-            # Collect results from parallel execution
+            # Collect all worker results first; mutate shared structures afterwards.
+            vertex_results: dict[int, tuple[list[tuple[int, int, float]], set[int], int, tuple[int, int, float] | None, int | None]] = {}
             for vertex, future in futures.items():
-                edges_to_add, clusters_to_remove = future.result()
+                vertex_results[vertex] = future.result()
+
+            # Apply updates sequentially to avoid concurrent mutation of residual adjacency dicts.
+            for vertex, (edges_to_add, clusters_to_remove, new_cluster_id, sampled_tree_edge, nearest_neighbor_to_remove) in vertex_results.items():
                 with lock:
                     for u, v, w in edges_to_add:
                         spanner.add_edge(u, v, w)
 
-                    if vertex in clusters_to_remove or not (1 <= vertex <= n):
-                        for neighbor in list(residual[vertex].keys()):
-                            _remove_edge(residual, vertex, neighbor)
-                    else:
-                        _remove_vertex_edges_to_clusters(residual, vertex, clusters_to_remove, cluster_of)
+                    if new_cluster_id > 0:
+                        cluster_of[vertex] = new_cluster_id
+                    if sampled_tree_edge is not None:
+                        sampled_tree_edges.append(sampled_tree_edge)
+                    if nearest_neighbor_to_remove is not None:
+                        _remove_edge(residual, vertex, nearest_neighbor_to_remove)
+
+                    _remove_vertex_edges_to_clusters(residual, vertex, clusters_to_remove, cluster_of)
 
         # Sequential phase: update edges within sampled clusters
         for vertex in range(1, n + 1):
@@ -243,10 +262,6 @@ def parallel_baswana_sen_spanner(
     phase2_end = time.perf_counter()
     phase2_edges = spanner.edge_count() - phase1_edges
 
-    repaired_edges = 0
-    if repair:
-        repaired_edges = augment_to_t_spanner(graph, spanner, t)
-
     total_edges = spanner.edge_count()
     phase1_ms = (phase1_end - phase1_start) * 1000.0
     phase2_ms = (phase2_end - phase2_start) * 1000.0
@@ -257,12 +272,12 @@ def parallel_baswana_sen_spanner(
     processors = min(num_threads, max(1, 2 * graph.edge_count()))
     pram_steps = int(5 * iterations + max(1, math.ceil(math.log2(max(2, graph.n)))))
     total_work = processors * pram_steps
-    baseline_size_upper_bound = odd_stretch_size_upper_bound(n, t)
+    baseline_size_upper_bound = baswana_size_upper_bound(n, k)
 
     stats = ParallelCRCWRunStats(
         algorithm="parallel",
-        t=t,
         k=k,
+        t=stretch,
         n=n,
         original_edges=graph.edge_count(),
         phase1_edges=phase1_edges,
@@ -272,7 +287,6 @@ def parallel_baswana_sen_spanner(
         phase2_time_ms=phase2_ms,
         total_time_ms=total_time_ms,
         final_cluster_count=len(previous_cluster_centers) if k > 1 else n,
-        repaired_edges=repaired_edges,
         random_seed=seed,
         processors_used=processors,
         pram_time_steps_estimate=pram_steps,
