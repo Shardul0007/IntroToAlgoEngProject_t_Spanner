@@ -12,6 +12,7 @@ from baswana_sen import (
 )
 from utils.graph import WeightedGraph
 from greedy import greedy_althofer_spanner
+from three_spanner import three_spanner_spanner
 
 _ALGORITHM_IMPLS = {
     "greedy_althofer": lambda graph, t, seed, repair: greedy_althofer_spanner(graph=graph, t=t),
@@ -25,6 +26,7 @@ _ALGORITHM_IMPLS = {
     "parallel": lambda graph, t, seed, repair: parallel_baswana_sen_spanner(
         graph=graph, t=t, seed=seed, repair=repair
     ),
+    "three_spanner": lambda graph, t, seed, repair: three_spanner_spanner(graph=graph, t=t, seed=seed, repair=repair),
 }
 
 ALGORITHM_NAMES = tuple(_ALGORITHM_IMPLS.keys())
@@ -44,7 +46,7 @@ def _stats_to_dict(stats: Any) -> dict[str, Any]:
 def run_algorithm(
     algorithm: str,
     graph: WeightedGraph,
-    t: int,
+    t: float,
     seed: int | None = None,
     *,
     repair: bool = True,

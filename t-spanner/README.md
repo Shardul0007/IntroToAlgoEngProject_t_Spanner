@@ -11,12 +11,14 @@ Algorithms:
 - `external_memory`
 - `distributed`
 - `parallel`
+- `three_spanner`
 
 Graph families used by the benchmark workflow:
 
 - tree graphs
 - complete graphs
 - Erdős–Rényi graphs
+- grid graphs
 
 ## Directory structure
 
@@ -25,9 +27,8 @@ t-spanner/
 ├── run.sh
 ├── README.md
 ├── requirements.txt
-├── pyproject.toml
-├── code/tspanner/
-├── correctness/
+├── pytest.ini
+├── code/
 ├── results/
 ├── report/
 └── tests/
@@ -36,7 +37,7 @@ t-spanner/
 Meaning:
 
 - `run.sh`: the only user-facing benchmark entrypoint
-- `code/tspanner/`: algorithm implementations and internal benchmark driver
+- `code/`: algorithm implementations and internal benchmark driver
 - `results/`: generated output directory
 - `report/`: LaTeX report source
 - `tests/`: automated checks
@@ -46,7 +47,7 @@ Meaning:
 Install dependencies:
 
 ```bash
-python3 -m pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 Run the full benchmark suite:
@@ -67,23 +68,22 @@ This generates:
 Pass custom options to the same script:
 
 ```bash
-./run.sh --n-values 16,32 --t-values 3,5 --graphs-per-family 2
+./run.sh --n-values 16,32 --t-values 1,1.5,2,3,5,10 --graphs-per-family 2
 ```
+
+If you do not pass `--n-values`, the benchmark now uses a family-aware practical size profile by default:
+
+- tree, grid, and Erdos-Renyi families scale up to `512` vertices
+- complete graphs stay capped at `64` vertices
+- Erdos-Renyi graphs are density-capped at larger `n` so the full suite stays practical in Python
 
 Run tests:
 
 ```bash
-python3 -m pytest -q
+python -m pytest -q
 ```
 
-Run the correctness checker manually:
-
-```bash
-python3 correctness/floyd_warshall_checker.py \
-  --original results/graphs/trees/tree-n16-sample1.txt \
-  --spanner results/spanners/trees/tree-n16-sample1.t3.greedy_althofer.txt \
-  --t 3
-```
+Correctness is checked automatically during `run.sh` runs (see `check_status` and `check_max_stretch` in the generated `results/metrics/*.json`).
 
 Build the report manually if you use LaTeX tools locally:
 
@@ -96,10 +96,11 @@ pdflatex main.tex
 
 These are not meant to be run directly in normal use:
 
-- `code/tspanner/spanner_greedy.py`: Althöfer greedy baseline
-- `code/tspanner/spanner_baswana.py`: Baswana-Sen implementation
-- `code/tspanner/distributed.py`: distributed simulation wrapper
-- `code/tspanner/external_memory.py`: external-memory simulation wrapper
-- `code/tspanner/parallel.py`: CRCW PRAM simulation wrapper
-- `code/tspanner/results_suite.py`: benchmark driver used by `run.sh`
-- `code/tspanner/checker.py`: shared correctness logic
+- `code/greedy/spanner_greedy.py`: Althöfer greedy baseline
+- `code/baswana_sen/spanner_baswana.py`: Baswana-Sen implementation
+- `code/baswana_sen/distributed.py`: distributed simulation wrapper
+- `code/baswana_sen/external_memory.py`: external-memory simulation wrapper
+- `code/baswana_sen/parallel.py`: CRCW PRAM simulation wrapper
+- `code/three_spanner/spanner_three.py`: Baswana-Sen style 3-spanner construction
+- `code/runner/results_suite_impl.py`: benchmark driver used by `run.sh`
+- `code/checker/checker.py`: shared correctness logic

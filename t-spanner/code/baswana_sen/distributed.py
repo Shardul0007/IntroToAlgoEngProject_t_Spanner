@@ -5,6 +5,7 @@ import time
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 
+from utils.complexity import linear_space_work_units, odd_stretch_size_upper_bound, odd_stretch_to_k
 from utils.graph import INF, WeightedGraph
 from utils.repair import augment_to_t_spanner
 
@@ -12,7 +13,7 @@ from utils.repair import augment_to_t_spanner
 @dataclass
 class DistributedRunStats:
     algorithm: str
-    t: int
+    t: float
     k: int
     n: int
     original_edges: int
@@ -29,6 +30,13 @@ class DistributedRunStats:
     max_local_degree: int = 0
     message_complexity_estimate: int = 0
     model: str = "CONGEST synchronous distributed model"
+    baseline_time_big_o: str = "O(k) rounds, O(km) messages expected"
+    baseline_size_big_o: str = "O(k n^(1+1/k)) expected, with t = 2k-1"
+    baseline_space_big_o: str = "O(n + m)"
+    baseline_time_work_units: float = 0.0
+    baseline_size_upper_bound: float = 0.0
+    baseline_space_work_units: float = 0.0
+    size_to_baseline_ratio: float = 0.0
 
     def to_dict(self) -> dict[str, int | float | str | None]:
         return asdict(self)
@@ -80,7 +88,7 @@ def _min_edges_by_cluster_distributed(
 
 def distributed_baswana_sen_spanner(
     graph: WeightedGraph,
-    t: int,
+    t: float,
     seed: int | None = None,
     repair: bool = True,
 ) -> tuple[WeightedGraph, DistributedRunStats]:
@@ -88,11 +96,11 @@ def distributed_baswana_sen_spanner(
     Distributed Baswana-Sen spanner using CONGEST model.
     Each vertex is an autonomous agent communicating via synchronous message rounds.
     """
-    if t < 3:
-        raise ValueError("t must be >= 3")
+    if t < 1:
+        raise ValueError("t must be >= 1")
 
     n = graph.n
-    k = max(1, (t + 1) // 2)
+    k = odd_stretch_to_k(t)
     rng = random.Random(seed)
     sample_probability = n ** (-1.0 / k) if k > 0 else 1.0
 
@@ -252,6 +260,7 @@ def distributed_baswana_sen_spanner(
     max_degree = max(graph.degree(v) for v in range(1, n + 1)) if n > 0 else 0
     rounds = total_rounds
     message_estimate = int(6 * graph.edge_count() * max(1, k - 1))
+    baseline_size_upper_bound = odd_stretch_size_upper_bound(n, t)
 
     stats = DistributedRunStats(
         algorithm="distributed",
@@ -271,5 +280,9 @@ def distributed_baswana_sen_spanner(
         synchronous_rounds=rounds,
         max_local_degree=max_degree,
         message_complexity_estimate=message_estimate,
+        baseline_time_work_units=float(max(1, message_estimate)),
+        baseline_size_upper_bound=baseline_size_upper_bound,
+        baseline_space_work_units=linear_space_work_units(n, graph.edge_count()),
+        size_to_baseline_ratio=(float(total_edges) / baseline_size_upper_bound) if baseline_size_upper_bound > 0 else 0.0,
     )
     return spanner, stats

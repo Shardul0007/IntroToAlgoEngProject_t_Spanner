@@ -8,6 +8,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from utils.complexity import linear_space_work_units, odd_stretch_size_upper_bound, odd_stretch_to_k
 from utils.graph import INF, WeightedGraph
 from utils.repair import augment_to_t_spanner
 
@@ -15,7 +16,7 @@ from utils.repair import augment_to_t_spanner
 @dataclass
 class ExternalMemoryRunStats:
     algorithm: str
-    t: int
+    t: float
     k: int
     n: int
     original_edges: int
@@ -34,6 +35,13 @@ class ExternalMemoryRunStats:
     block_transfers_estimate: int = 0
     actual_disk_io_blocks: int = 0
     model: str = "Aggarwal-Vitter external-memory model"
+    baseline_time_big_o: str = "O(sort(m + n)) over O(k) iterations"
+    baseline_size_big_o: str = "O(k n^(1+1/k)) expected, with t = 2k-1"
+    baseline_space_big_o: str = "O(n + m) total footprint"
+    baseline_time_work_units: float = 0.0
+    baseline_size_upper_bound: float = 0.0
+    baseline_space_work_units: float = 0.0
+    size_to_baseline_ratio: float = 0.0
 
     def to_dict(self) -> dict[str, int | float | str | None]:
         return asdict(self)
@@ -145,7 +153,7 @@ def _sort_edges_in_external_memory(
 
 def external_memory_baswana_sen_spanner(
     graph: WeightedGraph,
-    t: int,
+    t: float,
     block_size_edges: int = 4096,
     seed: int | None = None,
     repair: bool = True,
@@ -154,11 +162,11 @@ def external_memory_baswana_sen_spanner(
     External-memory Baswana-Sen spanner using Aggarwal-Vitter I/O model.
     Simulates disk blocks and uses external sorting for edge processing.
     """
-    if t < 3:
-        raise ValueError("t must be >= 3")
+    if t < 1:
+        raise ValueError("t must be >= 1")
 
     n = graph.n
-    k = max(1, (t + 1) // 2)
+    k = odd_stretch_to_k(t)
     rng = random.Random(seed)
     sample_probability = n ** (-1.0 / k) if k > 0 else 1.0
 
@@ -316,6 +324,7 @@ def external_memory_baswana_sen_spanner(
     items = graph.edge_count() + graph.n
     blocks_per_pass = math.ceil(max(1, items) / max(1, block_size_edges))
     block_transfers_estimate = blocks_per_pass * (theoretical_scan_passes + theoretical_sort_passes)
+    baseline_size_upper_bound = odd_stretch_size_upper_bound(n, t)
 
     buffer.cleanup()
 
@@ -339,5 +348,9 @@ def external_memory_baswana_sen_spanner(
         sort_passes=total_sort_passes,
         block_transfers_estimate=block_transfers_estimate,
         actual_disk_io_blocks=buffer.io_operations,
+        baseline_time_work_units=float(max(1, block_transfers_estimate)),
+        baseline_size_upper_bound=baseline_size_upper_bound,
+        baseline_space_work_units=linear_space_work_units(n, graph.edge_count()),
+        size_to_baseline_ratio=(float(total_edges) / baseline_size_upper_bound) if baseline_size_upper_bound > 0 else 0.0,
     )
     return spanner, stats

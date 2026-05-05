@@ -9,7 +9,7 @@ from utils.shortest_paths import all_pairs_dijkstra, floyd_warshall
 @dataclass
 class CheckerResult:
     status: str
-    t: int
+    t: float
     n: int
     original_edges: int
     spanner_edges: int
@@ -33,7 +33,7 @@ def _all_pairs_distances(graph: WeightedGraph, prefer_floyd_when_n_le: int = 140
     return all_pairs_dijkstra(graph)
 
 
-def check_t_spanner(original: WeightedGraph, spanner: WeightedGraph, t: int) -> CheckerResult:
+def check_t_spanner(original: WeightedGraph, spanner: WeightedGraph, t: float) -> CheckerResult:
     if original.n != spanner.n:
         raise ValueError("original and spanner must have the same number of vertices")
 

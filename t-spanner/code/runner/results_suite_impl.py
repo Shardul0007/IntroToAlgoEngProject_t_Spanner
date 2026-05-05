@@ -8,12 +8,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from generators import (
-    generate_barabasi_albert_graph,
     generate_complete_graph,
     generate_erdos_renyi_graph,
     generate_grid_graph,
     generate_tree_graph,
-    generate_watts_strogatz_graph,
 )
 from utils.graph import WeightedGraph, write_graph
 from utils.plotting import create_standard_plots
@@ -24,6 +22,7 @@ from .runner import ALGORITHM_NAMES, run_algorithm
 class FamilySpec:
     name: str
     graph_count: int
+    n_values: tuple[int, ...]
 
 
 def parse_csv_ints(value: str) -> list[int]:
@@ -38,12 +37,74 @@ def _safe_probability_label(value: float) -> str:
     return str(value).replace(".", "p")
 
 
+def _safe_t_label(value: float) -> str:
+    if float(value).is_integer():
+        return str(int(value))
+    return str(value).replace(".", "p")
+
+
+def _family_n_values_for_profile(profile: str) -> dict[str, tuple[int, ...]]:
+    legacy = {
+        "trees": (16, 32, 64),
+        "complete_graphs": (16, 32, 64),
+        "erdos_renyi": (16, 32, 64),
+        "grid_graphs": (16, 32, 64),
+    }
+    practical = {
+        "trees": (64, 128, 256, 512),
+        "complete_graphs": (16, 24, 32, 48, 64),
+        "erdos_renyi": (64, 128, 256, 512),
+        "grid_graphs": (64, 128, 256, 512),
+    }
+    max_practical = {
+        "trees": (64, 128, 256, 512, 1024),
+        "complete_graphs": (16, 24, 32, 48, 64, 80),
+        "erdos_renyi": (64, 128, 256, 512, 768),
+        "grid_graphs": (64, 128, 256, 512, 1024),
+    }
+    profiles = {
+        "legacy": legacy,
+        "practical": practical,
+        "max_practical": max_practical,
+    }
+    if profile not in profiles:
+        raise ValueError(f"unknown size profile '{profile}'")
+    return profiles[profile]
+
+
+def _build_family_specs(
+    graphs_per_family: int,
+    n_values: list[int] | None,
+    size_profile: str,
+) -> list[FamilySpec]:
+    family_order = [
+        "trees",
+        "complete_graphs",
+        "erdos_renyi",
+        "grid_graphs",
+    ]
+    default_n_values = _family_n_values_for_profile(size_profile)
+    shared_n_values = tuple(n_values or [])
+    specs = []
+    for family_name in family_order:
+        family_n_values = shared_n_values if shared_n_values else default_n_values[family_name]
+        specs.append(FamilySpec(name=family_name, graph_count=graphs_per_family, n_values=family_n_values))
+    return specs
+
+
+def _effective_erdos_probability(base_probability: float, n: int, max_expected_degree: float) -> float:
+    if n <= 1:
+        return 0.0
+    return min(base_probability, max_expected_degree / float(n - 1))
+
+
 def _build_family_graph(
     family: str,
     n: int,
     sample_idx: int,
     seed: int,
     erdos_probabilities: list[float],
+    erdos_max_expected_degree: float,
     w_min: int,
     w_max: int,
 ) -> tuple[str, WeightedGraph]:
@@ -55,30 +116,19 @@ def _build_family_graph(
         return f"complete-n{n}-sample{sample_idx}", graph
     if family == "erdos_renyi":
         probability = erdos_probabilities[(sample_idx - 1) % len(erdos_probabilities)]
-        graph = generate_erdos_renyi_graph(n=n, p=probability, w_min=w_min, w_max=w_max, seed=seed)
-        label = _safe_probability_label(probability)
-        return f"erdos_renyi-n{n}-p{label}-sample{sample_idx}", graph
-    if family == "grid_graphs":
-        graph = generate_grid_graph(n=n, w_min=w_min, w_max=w_max, seed=seed)
-        return f"grid-n{n}-sample{sample_idx}", graph
-    if family == "barabasi_albert":
-        m_attach = max(1, min(4, n // 8 if n >= 8 else 2))
-        graph = generate_barabasi_albert_graph(n=n, m_attach=m_attach, w_min=w_min, w_max=w_max, seed=seed)
-        return f"barabasi_albert-n{n}-m{m_attach}-sample{sample_idx}", graph
-    if family == "watts_strogatz":
-        k_nearest = max(2, min(8, (n // 6) * 2 if n >= 6 else 4))
-        if k_nearest % 2 == 1:
-            k_nearest -= 1
-        rewiring_prob = 0.2
-        graph = generate_watts_strogatz_graph(
+        effective_probability = _effective_erdos_probability(probability, n, erdos_max_expected_degree)
+        graph = generate_erdos_renyi_graph(
             n=n,
-            k_nearest=k_nearest,
-            rewiring_prob=rewiring_prob,
+            p=effective_probability,
             w_min=w_min,
             w_max=w_max,
             seed=seed,
         )
-        return f"watts_strogatz-n{n}-k{k_nearest}-p{_safe_probability_label(rewiring_prob)}-sample{sample_idx}", graph
+        label = _safe_probability_label(effective_probability)
+        return f"erdos_renyi-n{n}-p{label}-sample{sample_idx}", graph
+    if family == "grid_graphs":
+        graph = generate_grid_graph(n=n, w_min=w_min, w_max=w_max, seed=seed)
+        return f"grid-n{n}-sample{sample_idx}", graph
     raise ValueError(f"unknown family '{family}'")
 
 
@@ -107,10 +157,12 @@ def _clean_output_root(out_root: Path) -> None:
 
 def run_results_suite(
     out_root: Path,
-    n_values: list[int],
-    t_values: list[int],
+    n_values: list[int] | None,
+    t_values: list[float],
     graphs_per_family: int,
     erdos_probabilities: list[float],
+    erdos_max_expected_degree: float,
+    size_profile: str,
     seed: int,
     w_min: int,
     w_max: int,
@@ -126,23 +178,23 @@ def run_results_suite(
     plots_dir = out_root / "plots"
     manifest_path = out_root / "manifest.json"
 
-    family_specs = [
-        FamilySpec(name="trees", graph_count=graphs_per_family),
-        FamilySpec(name="complete_graphs", graph_count=graphs_per_family),
-        FamilySpec(name="erdos_renyi", graph_count=graphs_per_family),
-        FamilySpec(name="grid_graphs", graph_count=graphs_per_family),
-        FamilySpec(name="barabasi_albert", graph_count=graphs_per_family),
-        FamilySpec(name="watts_strogatz", graph_count=graphs_per_family),
-    ]
+    family_specs = _build_family_specs(
+        graphs_per_family=graphs_per_family,
+        n_values=n_values,
+        size_profile=size_profile,
+    )
 
     all_rows: list[dict[str, object]] = []
     plot_outputs: dict[str, list[str]] = {}
     manifest = {
         "algorithms": list(ALGORITHM_NAMES),
         "families": [asdict(spec) for spec in family_specs],
-        "n_values": n_values,
+        "n_values": list(n_values or []),
+        "n_values_by_family": {spec.name: list(spec.n_values) for spec in family_specs},
         "t_values": t_values,
         "erdos_probabilities": erdos_probabilities,
+        "erdos_max_expected_degree": erdos_max_expected_degree,
+        "size_profile": size_profile,
         "seed": seed,
         "w_min": w_min,
         "w_max": w_max,
@@ -157,7 +209,7 @@ def run_results_suite(
         family_spanner_dir.mkdir(parents=True, exist_ok=True)
         family_metrics_dir.mkdir(parents=True, exist_ok=True)
 
-        for n_idx, n in enumerate(n_values):
+        for n_idx, n in enumerate(spec.n_values):
             for sample_idx in range(1, spec.graph_count + 1):
                 graph_seed = seed + 10000 * family_idx + 1000 * n_idx + sample_idx
                 base_name, graph = _build_family_graph(
@@ -166,6 +218,7 @@ def run_results_suite(
                     sample_idx=sample_idx,
                     seed=graph_seed,
                     erdos_probabilities=erdos_probabilities,
+                    erdos_max_expected_degree=erdos_max_expected_degree,
                     w_min=w_min,
                     w_max=w_max,
                 )
@@ -174,10 +227,12 @@ def run_results_suite(
 
                 for algo_idx, algorithm in enumerate(ALGORITHM_NAMES):
                     for t in t_values:
-                        run_seed = graph_seed + 100 * algo_idx + t
+                        if algorithm == "three_spanner" and abs(float(t) - 3.0) > 1e-9:
+                            continue
+                        run_seed = graph_seed + 100 * algo_idx + int(round(t * 1000.0))
                         spanner, metrics = run_algorithm(algorithm, graph, t=t, seed=run_seed)
 
-                        stem = f"{base_name}.t{t}.{algorithm}"
+                        stem = f"{base_name}.t{_safe_t_label(t)}.{algorithm}"
                         spanner_path = family_spanner_dir / f"{stem}.txt"
                         metrics_path = family_metrics_dir / f"{stem}.json"
                         write_graph(spanner, spanner_path)
@@ -223,16 +278,32 @@ def run_results_suite(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Benchmark all retained t-spanner algorithms on tree, complete, and Erdos-Renyi graphs."
+        description="Benchmark all retained t-spanner algorithms on the built-in weighted graph families."
     )
     parser.add_argument("--out-root", default="results", help="results output directory")
-    parser.add_argument("--n-values", default="16,32,64", help="comma-separated graph sizes")
-    parser.add_argument("--t-values", default="3,5,7", help="comma-separated stretch values")
+    parser.add_argument(
+        "--n-values",
+        default="",
+        help="comma-separated graph sizes; leave blank to use family-specific practical defaults",
+    )
+    parser.add_argument(
+        "--size-profile",
+        choices=["legacy", "practical", "max_practical"],
+        default="practical",
+        help="family-aware default size sweep when --n-values is not provided",
+    )
+    parser.add_argument("--t-values", default="1,1.5,2,3,5,10", help="comma-separated stretch values")
     parser.add_argument("--graphs-per-family", type=int, default=3, help="graphs per family and graph size")
     parser.add_argument(
         "--erdos-probabilities",
         default="0.15,0.25,0.4",
         help="comma-separated Erdos-Renyi edge probabilities cycled across samples",
+    )
+    parser.add_argument(
+        "--erdos-max-expected-degree",
+        type=float,
+        default=12.0,
+        help="cap Erdos-Renyi density at larger n by limiting expected degree",
     )
     parser.add_argument("--seed", type=int, default=1, help="base random seed")
     parser.add_argument("--w-min", type=int, default=1, help="minimum edge weight")
@@ -242,10 +313,12 @@ def main() -> None:
 
     run_results_suite(
         out_root=Path(args.out_root),
-        n_values=parse_csv_ints(args.n_values),
-        t_values=parse_csv_ints(args.t_values),
+        n_values=parse_csv_ints(args.n_values) if args.n_values.strip() else None,
+        t_values=parse_csv_floats(args.t_values),
         graphs_per_family=args.graphs_per_family,
         erdos_probabilities=parse_csv_floats(args.erdos_probabilities),
+        erdos_max_expected_degree=args.erdos_max_expected_degree,
+        size_profile=args.size_profile,
         seed=args.seed,
         w_min=args.w_min,
         w_max=args.w_max,

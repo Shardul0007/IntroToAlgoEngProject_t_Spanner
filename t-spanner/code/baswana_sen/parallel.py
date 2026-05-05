@@ -7,6 +7,7 @@ import time
 from dataclasses import asdict, dataclass
 from concurrent.futures import ThreadPoolExecutor
 
+from utils.complexity import linear_space_work_units, odd_stretch_size_upper_bound, odd_stretch_to_k
 from utils.graph import INF, WeightedGraph
 from utils.repair import augment_to_t_spanner
 
@@ -14,7 +15,7 @@ from utils.repair import augment_to_t_spanner
 @dataclass
 class ParallelCRCWRunStats:
     algorithm: str
-    t: int
+    t: float
     k: int
     n: int
     original_edges: int
@@ -32,6 +33,13 @@ class ParallelCRCWRunStats:
     total_work_estimate: int = 0
     hash_space_estimate: int = 0
     model: str = "CRCW PRAM with thread pool simulation"
+    baseline_time_big_o: str = "O(k + log n) PRAM steps with O(m) processors"
+    baseline_size_big_o: str = "O(k n^(1+1/k)) expected, with t = 2k-1"
+    baseline_space_big_o: str = "O(n + m) shared memory"
+    baseline_time_work_units: float = 0.0
+    baseline_size_upper_bound: float = 0.0
+    baseline_space_work_units: float = 0.0
+    size_to_baseline_ratio: float = 0.0
 
     def to_dict(self) -> dict[str, int | float | str | None]:
         return asdict(self)
@@ -123,7 +131,7 @@ def _process_vertex_parallel(
 
 def parallel_baswana_sen_spanner(
     graph: WeightedGraph,
-    t: int,
+    t: float,
     num_threads: int = 4,
     seed: int | None = None,
     repair: bool = True,
@@ -132,11 +140,11 @@ def parallel_baswana_sen_spanner(
     Parallel Baswana-Sen spanner using thread pool for vertex processing.
     Uses CRCW PRAM model with thread-safe synchronization.
     """
-    if t < 3:
-        raise ValueError("t must be >= 3")
+    if t < 1:
+        raise ValueError("t must be >= 1")
 
     n = graph.n
-    k = max(1, (t + 1) // 2)
+    k = odd_stretch_to_k(t)
     rng = random.Random(seed)
     residual = graph.copy().adj
     cluster_of = [0] + [vertex for vertex in range(1, n + 1)]
@@ -249,6 +257,7 @@ def parallel_baswana_sen_spanner(
     processors = min(num_threads, max(1, 2 * graph.edge_count()))
     pram_steps = int(5 * iterations + max(1, math.ceil(math.log2(max(2, graph.n)))))
     total_work = processors * pram_steps
+    baseline_size_upper_bound = odd_stretch_size_upper_bound(n, t)
 
     stats = ParallelCRCWRunStats(
         algorithm="parallel",
@@ -269,5 +278,9 @@ def parallel_baswana_sen_spanner(
         pram_time_steps_estimate=pram_steps,
         total_work_estimate=total_work,
         hash_space_estimate=max(1, graph.edge_count()),
+        baseline_time_work_units=float(max(1, total_work)),
+        baseline_size_upper_bound=baseline_size_upper_bound,
+        baseline_space_work_units=linear_space_work_units(n, graph.edge_count()),
+        size_to_baseline_ratio=(float(total_edges) / baseline_size_upper_bound) if baseline_size_upper_bound > 0 else 0.0,
     )
     return spanner, stats

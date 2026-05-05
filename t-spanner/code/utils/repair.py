@@ -4,7 +4,7 @@ from utils.graph import WeightedGraph
 from utils.shortest_paths import dijkstra
 
 
-def augment_to_t_spanner(original: WeightedGraph, spanner: WeightedGraph, t: int) -> int:
+def augment_to_t_spanner(original: WeightedGraph, spanner: WeightedGraph, t: float) -> int:
     """Greedy augmentation so every original edge has t-stretch in the spanner.
 
     Returns the number of edges added.

@@ -32,11 +32,11 @@
   {\large
   Team Members\\[0.4cm]
   shardul joshi ( roll no 2024101077 )\\
-  naman agarwal ( roll number )
+  naman agarwal ( roll no 2024101018 )
   }\\[2.0cm]
 
   {\large Department of Computer Science and Engineering}\\[0.3cm]
-  {\large IAE}\
+  {\large IAE}\\
 
   \vfill
   {\large \today}
@@ -51,7 +51,7 @@
 \pagenumbering{arabic}
 
 \chapter{Introduction}
-The \textbf{t-spanner} problem asks for a sparse subgraph that approximately preserves all shortest-path distances. Given weighted graph $G=(V,E,w)$ and integer $t \ge 1$, we seek subgraph $H=(V,E_H)$ such that
+The \textbf{t-spanner} problem asks for a sparse subgraph that approximately preserves all shortest-path distances. Given weighted graph $G=(V,E,w)$ and stretch factor $t \ge 1$ (a real number), we seek subgraph $H=(V,E_H)$ such that
 \[
 \forall u,v \in V:\quad d_H(u,v) \le t \cdot d_G(u,v).
 \]
@@ -61,52 +61,50 @@ Spanners appear in routing, network design, distance oracles, and as compact ``b
 This project focuses on the \emph{weighted} case, where each edge has a positive weight and distances are shortest-path sums.
 We implement the Baswana--Sen randomized construction (which has strong expected sparsity guarantees) and combine it with deterministic checking/augmentation so that the produced spanner satisfies the requested stretch bound on every tested instance.
 In addition, we include Section~5 implementation-model variants (distributed, external-memory, and parallel CRCW PRAM) as simulations that produce model-specific complexity metrics.
-Finally, we provide baselines, correctness verification, a dataset workflow, and a benchmarking/plotting pipeline.\index{t-spanner}
+We also include a dedicated 3-spanner construction (only for $t=3$) and a benchmarking/plotting pipeline that exports CSV summaries and figures under \texttt{results/}.\index{t-spanner}
 
 \section{Contributions}
 Concretely, the repository delivers:
 \begin{itemize}
   \item a modular implementation of multiple spanner constructions under a unified interface,
-  \item dataset generation and organization that separates \emph{inputs} (datasets) from \emph{outputs} (exported spanners and plots),
+  \item graph generation and organization that separates \emph{inputs} (\texttt{results/graphs/}) from \emph{outputs} (\texttt{results/spanners/}, \texttt{results/metrics/}, \texttt{results/plots/}),
   \item correctness checkers and an optional deterministic repair pass,
   \item reproducible benchmark scripts that produce CSV/JSON summaries and figures.
 \end{itemize}
 
 \section{Project Goals}
 Our goals are both algorithmic (implement and compare multiple constructions) and engineering-oriented (make the codebase testable, reproducible, and easy to extend).
-In particular, we want each algorithm to be runnable end-to-end on a directory of datasets, producing a spanner, verifying stretch, and emitting comparable metrics.
+In particular, we want each algorithm to be runnable end-to-end on a directory of input graphs, producing a spanner, verifying stretch, and emitting comparable metrics.
 \begin{itemize}
   \item Implement Baswana-Sen weighted spanner construction.
-  \item Implement a clean benchmark workflow over tree, complete, and Erd\H{o}s--R\'enyi graph families.
+  \item Implement a clean benchmark workflow over tree, complete, grid, and Erd\H{o}s--R\'enyi graph families.
   \item Add Section 5.1 distributed, 5.2 external-memory, 5.3 CRCW-PRAM variants.
   \item Compare Baswana-Sen and its variants against the Alth\"ofer greedy baseline.
+  \item Add a dedicated 3-spanner construction for $t=3$.
   \item Build a correctness checker and reproducible benchmark pipeline.
   \item Produce metrics, plots, and a reproducible report.
 \end{itemize}
 
 \chapter{Repository Structure}
 The repository is organized around a single benchmark entrypoint.
-Fixed datasets are stored separately from generated benchmark outputs, and the implementation lives in a small Python package so that tests and helper scripts share the same core code.
+The benchmark driver generates inputs and outputs under \texttt{results/}, and the implementation lives in a small Python module tree so that tests and helper scripts share the same core code.
 
 \section{Top-Level Layout}
 \begin{itemize}
-  \item \texttt{code/}: implementation package at \texttt{code/tspanner/}
-  \item \texttt{run.sh}: single user-facing benchmark entrypoint
+  \item \texttt{code/}: implementation modules (imported via \texttt{PYTHONPATH=code})
+  \item \texttt{run.sh}: single user-facing benchmark entrypoint (Bash)
   \item \texttt{tests/}: pytest unit tests
-  \item \texttt{datasets/}: fixed external input graphs
   \item \texttt{results/}: generated graphs, spanners, CSV summaries, JSON metrics, and plots
-  \item \texttt{correctness/}: Python correctness checker
-  \item \texttt{report/}: this report (LaTeX), included figures, and \texttt{notes/}
+  \item \texttt{report/}: this report (LaTeX)
 \end{itemize}
 For day-to-day use, the typical flow is:
-(i) optionally inspect the curated external datasets under \texttt{datasets/},
-(ii) run \texttt{./run.sh} to produce metrics and plots,
-and (iii) include the resulting figures in \texttt{report/figures/} to compile the PDF report.
+(i) run \texttt{./run.sh} to generate \texttt{results/},
+and (ii) compile this report to include the figures from \texttt{results/plots/}.
 
 \chapter{Algorithms Implemented}
 \section{Baswana-Sen Randomized Construction}
 The Baswana--Sen family of algorithms constructs a sparse spanner by iteratively clustering vertices and adding only a carefully chosen set of ``representative'' edges.
-For the classical guarantee, $t=2k-1$; in this repository we accept an integer $t\ge 3$ and set $k=\lfloor (t+1)/2 \rfloor$, so the randomized phase targets stretch $2k-1\le t$, followed by deterministic repair at the user-specified $t$.
+For the classical guarantee, $t=2k-1$; in this repository we accept a real stretch factor $t\ge 1$ and set $k=\lfloor (t+1)/2 \rfloor$, so the randomized phase targets stretch $2k-1\le t$, followed by deterministic repair at the user-specified $t$.
 
 \subsection{High-level workflow}
 At a high level, the construction repeats the following pattern for $k-1$ rounds:
@@ -164,15 +162,22 @@ To make experimental results interpretable, we include a single exact baseline c
 The greedy baseline is conceptually simple but tends to be more expensive because it repeatedly checks whether candidate edges are necessary.
 \index{Alth\"ofer baseline}
 
+\section{Dedicated 3-Spanner (t = 3)}
+In addition to the general $t$-spanner algorithms, we implement a dedicated 3-spanner construction (Baswana--Sen style, Section~2) that only supports $t=3$.
+It is a two-phase randomized procedure:
+(i) sample cluster centers with probability $n^{-1/2}$ and connect non-sampled vertices to their nearest sampled neighbor plus certain ``lighter-than-center'' edges, and
+(ii) add at most one edge per adjacent cluster in a residual graph.
+The implementation emits extra phase statistics (sampled/clustered counts, residual size) and baseline comparison fields used in plotting.
+
 \chapter{Graph Generation, Datasets, and Tests}
 \section{Graph Generators}
 All datasets are stored as simple text files describing weighted undirected graphs.
-The generators are designed to produce connected graphs so that stretch statistics are meaningful across all vertex pairs.
-The benchmark workflow uses three graph families to stress distinct behaviors.
+The benchmark workflow uses four graph families to stress distinct behaviors.
 \begin{itemize}
   \item Tree graphs: the sparsest connected case, where preserving distances is easiest to validate.
   \item Complete graphs: the densest case, with many alternative weighted routes.
-  \item Erd\H{o}s--R\'enyi graphs: random connected graphs spanning intermediate densities.
+  \item Erd\H{o}s--R\'enyi graphs: random graphs spanning intermediate densities (density-capped at larger $n$).
+  \item Grid graphs: structured planar-like graphs with longer shortest paths.
 \end{itemize}
 
 Weights are sampled as positive values; since the graph is weighted, the spanner must preserve weighted shortest paths rather than hop counts.
@@ -185,7 +190,7 @@ The active workflow generates benchmark inputs directly as part of the run.
   \item Generated spanners: \texttt{results/spanners/}
   \item CSV summaries and plots: \texttt{results/csv/} and \texttt{results/plots/}
 \end{itemize}
-Each invocation of \texttt{./run.sh} rebuilds tree, complete, and Erd\H{o}s--R\'enyi inputs and writes the full benchmark output to \texttt{results/}.
+Each invocation of \texttt{./run.sh} rebuilds tree, complete, grid, and Erd\H{o}s--R\'enyi inputs and writes the full benchmark output to \texttt{results/}.
 
 \section{Testing}
 Testing is structured to catch both algorithmic mistakes (incorrect stretch) and engineering regressions (file IO and benchmark-driver behavior).
@@ -220,7 +225,7 @@ For an odd stretch target $t=2k-1$, the Baswana--Sen construction uses the param
 
 \section{Baswana--Sen proof sketch (weighted)}
 For the classical statement, the stretch target is odd: $t=2k-1$.
-In this repository, the user provides an integer $t\ge 3$ and we set
+In this repository, the user provides a stretch factor $t\ge 1$ (including non-integers such as $1.5$) and we set
 \[
 k = \left\lfloor\frac{t+1}{2}\right\rfloor,
 \]
@@ -255,7 +260,7 @@ Summing across rounds gives the standard expected-size guarantee
 \section{Exactness repair used in this repository}
 \label{sec:repair}
 The Baswana--Sen guarantee is probabilistic and is stated for odd stretch $t=2k-1$.
-In this codebase we accept any integer $t\ge 3$ and finish each construction with a deterministic augmentation pass that guarantees correctness on every run.
+In this codebase we accept any real $t\ge 1$ and finish each construction with a deterministic augmentation pass that guarantees correctness on every run.
 
 Let $H$ be the current spanner.
 Process original edges in nondecreasing weight.
@@ -301,16 +306,28 @@ These are model-based metrics (not tied to a specific cluster or hardware), but 
 The goal is to make the Section~5 claims measurable in a single-machine codebase while keeping the same algorithmic workflow.\index{distributed algorithm}\index{external memory algorithm}\index{CRCW PRAM}
 
 \chapter{Experimental Results}
-Benchmarks were run on a mixture of generated and curated datasets.
+Benchmarks were run on generated datasets produced by the benchmark driver.
 For each dataset and each algorithm, the pipeline constructs a spanner, optionally performs deterministic repair, runs correctness checking, and records metrics.
 The plotted values are averages across the benchmark set.
-All benchmark summaries are written under \texttt{metrics/} (CSV per run plus JSON summaries), while plots are stored under \texttt{artifacts/plots/} and copied into \texttt{report/figures/} for inclusion in this report.
+All benchmark summaries are written under \texttt{results/metrics/} (per-run JSON) and \texttt{results/csv/} (CSV summaries), while plots are stored under \texttt{results/plots/} (per-family and combined \texttt{all\_families}).
+
+\section{Benchmark Configuration}
+The benchmark driver records the exact configuration used to generate the included outputs in \texttt{results/manifest.json}.
+For the current generated results, the key settings are:
+\begin{itemize}
+  \item Families: trees, complete graphs, Erd\H{o}s--R\'enyi, grid graphs
+  \item Stretch values: $t\in\{1,1.5,2,3,5,10\}$
+  \item Size profile: \texttt{practical} (family-aware $n$ sweeps; complete graphs are capped smaller)
+  \item Graphs per family/size: 3
+  \item Edge weights: uniform integer range $[1,100]$
+  \item Erd\H{o}s--R\'enyi: base probabilities $\{0.15,0.25,0.4\}$ (cycled across samples) with a max expected degree cap of 12
+\end{itemize}
 
 \section{Metrics}
 We report three high-level metrics that capture the most important trade-offs:
 \begin{itemize}
-  \item \textbf{Runtime}: end-to-end time to construct (and when enabled, repair/check) a spanner.
-  \item \textbf{Edges}: the size $|E_H|$ of the produced spanner (smaller is better for sparsity).
+  \item \textbf{Runtime}: time to construct (and when enabled, repair) a spanner.
+  \item \textbf{Sparsity}: either the size $|E_H|$ or the ratio $|E_H|/|E|$ (smaller is better).
   \item \textbf{Maximum stretch}: $\max_{u,v} \frac{d_H(u,v)}{d_G(u,v)}$ over tested pairs (lower is better, and must be $\le t$ for correctness).
 \end{itemize}
 Absolute runtimes depend on the machine and Python interpreter, so the main purpose of these plots is to compare \emph{relative} trends across algorithms and across $t$.
@@ -318,8 +335,8 @@ Absolute runtimes depend on the machine and Python interpreter, so the main purp
 \section{Runtime vs t}
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.88\textwidth]{figures/runtime_vs_t.png}
-  \caption{Average runtime trend vs stretch factor $t$.}
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/runtime_by_t.png}
+  \caption{Average construction runtime (ms) vs stretch factor $t$ (all families).}
 \end{figure}
 
 \noindent\textbf{Explanation (why the curves look this way).}
@@ -327,32 +344,241 @@ For the Baswana--Sen family (and its Section~5 simulations), runtime is relative
 This matches the implementation choice $k=\lfloor (t+1)/2 \rfloor$: larger $t$ implies larger $k$, which means more clustering rounds and therefore more per-round bookkeeping.
 In contrast, the greedy baseline shows a small decrease in runtime as $t$ increases because the constraint becomes looser: a larger stretch budget allows the algorithm to accept a sparser solution with fewer expensive ``is this edge necessary?'' checks.
 
-\section{Edges vs t}
+\section{Sparsity vs t}
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.88\textwidth]{figures/edges_vs_t.png}
-  \caption{Average number of edges in the produced spanner.}
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/sparsity_by_t.png}
+  \caption{Average sparsity ratio $|E_H|/|E|$ vs stretch factor $t$ (all families).}
 \end{figure}
 
-\noindent\textbf{Explanation (why edge counts change with $t$).}
-Across algorithms, increasing $t$ generally allows a sparser spanner, so edge counts tend to decrease from $t=3$ to $t=5$.
-For the Baswana--Sen family, the edge count then flattens (and can even rise slightly) at $t=7$.
-This is expected in a practical implementation for two reasons: (i) the construction is randomized, so sampling variance can lead to small non-monotonic changes at different $t$, and (ii) the deterministic repair pass may add edges when the randomized skeleton happens to miss a difficult pair, which can offset sparsification.
-The greedy baseline is more monotone here because it explicitly trades edges for stretch: as $t$ increases, it can keep fewer edges while still satisfying the looser constraint.
+\noindent\textbf{Explanation (why sparsity changes with $t$).}
+Across algorithms, increasing $t$ generally allows a sparser spanner because longer detours are permitted.
+In this implementation, the Baswana--Sen parameter $k=\lfloor (t+1)/2 \rfloor$ changes in a stepwise way across the sweep (e.g., $k=1$ for $t\in\{1,1.5,2\}$, then $k=2$ at $t=3$, $k=3$ at $t=5$, and $k=5$ at $t=10$), which can cause visible ``jumps'' rather than perfectly smooth monotone trends.
+Small non-monotonic behavior is also expected due to randomness and because the deterministic repair pass may add edges when a sampled skeleton misses a difficult pair.
 
 \section{Max Stretch vs t}
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.88\textwidth]{figures/max_stretch_vs_t.png}
-  \caption{Maximum observed stretch over tested graph pairs.}
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/max_stretch_by_t.png}
+  \caption{Maximum observed stretch vs $t$ (all families).}
 \end{figure}
 
-\noindent\textbf{Explanation (why max stretch behaves differently per algorithm).}
-For the Baswana--Sen family, the maximum observed stretch stays close to $1$ (around $1.1$--$1.35$ in these runs) even as $t$ increases.
-This indicates that the constructions typically preserve distances much better than the worst-case bound, and that repair only needs to make small corrections.
-For the greedy baseline, the maximum stretch increases sharply with $t$ because the algorithm uses the available stretch budget to become extremely sparse; as the constraint relaxes, it is willing to accept longer detours, so the maximum observed stretch rises toward the allowed limit.
+\section{Average Stretch vs t}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/avg_stretch_by_t.png}
+  \caption{Average observed stretch vs $t$ (all families).}
+\end{figure}
 
-\section{Table: Aggregated Results for t=5}
+\noindent\textbf{Explanation (how to interpret stretch plots).}
+For the Baswana--Sen family (and its Section~5 simulations), the observed maximum stretch is typically well below the allowed bound $t$ on these benchmarks, indicating that the constructions preserve distances more strongly than the worst-case guarantee would suggest.
+For the greedy baseline, the observed maximum stretch tends to increase with $t$ because the algorithm uses the additional stretch budget to remove more edges and accept longer detours.
+
+\section{Baseline Comparisons}
+The benchmark pipeline also records lightweight ``expected work'' proxies (work-units and size upper bounds) and plots how observed runtime and sparsity compare to those baselines.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/runtime_vs_expected_by_t.png}
+  \caption{Runtime vs expected work proxy across $t$ (all families).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/sparsity_vs_expected_by_t.png}
+  \caption{Sparsity ratio vs expected size proxy across $t$ (all families).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/size_to_baseline_ratio_by_t.png}
+  \caption{Observed size relative to the baseline upper bound across $t$ (all families).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/baseline_size_upper_bound_by_t.png}
+  \caption{Baseline size upper bound proxy across $t$ (all families).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/baseline_time_work_units_by_t.png}
+  \caption{Baseline time work-units proxy across $t$ (all families).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/baseline_space_work_units_by_t.png}
+  \caption{Baseline space work-units proxy across $t$ (all families).}
+\end{figure}
+
+\section{Per-Family Trends}
+The combined plots above aggregate all graph families.
+For completeness, we also include per-family trend plots for runtime, sparsity ratio, and maximum stretch.
+
+\subsection{Trees}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/trees/runtime_by_t.png}
+  \caption{Runtime vs $t$ (trees).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/trees/sparsity_by_t.png}
+  \caption{Sparsity ratio vs $t$ (trees).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/trees/max_stretch_by_t.png}
+  \caption{Max stretch vs $t$ (trees).}
+\end{figure}
+
+\subsection{Complete Graphs}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/complete_graphs/runtime_by_t.png}
+  \caption{Runtime vs $t$ (complete graphs).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/complete_graphs/sparsity_by_t.png}
+  \caption{Sparsity ratio vs $t$ (complete graphs).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/complete_graphs/max_stretch_by_t.png}
+  \caption{Max stretch vs $t$ (complete graphs).}
+\end{figure}
+
+\subsection{Erd\H{o}s--R\'enyi}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/erdos_renyi/runtime_by_t.png}
+  \caption{Runtime vs $t$ (Erd\H{o}s--R\'enyi).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/erdos_renyi/sparsity_by_t.png}
+  \caption{Sparsity ratio vs $t$ (Erd\H{o}s--R\'enyi).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/erdos_renyi/max_stretch_by_t.png}
+  \caption{Max stretch vs $t$ (Erd\H{o}s--R\'enyi).}
+\end{figure}
+
+\subsection{Grid Graphs}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/grid_graphs/runtime_by_t.png}
+  \caption{Runtime vs $t$ (grid graphs).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/grid_graphs/sparsity_by_t.png}
+  \caption{Sparsity ratio vs $t$ (grid graphs).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/grid_graphs/max_stretch_by_t.png}
+  \caption{Max stretch vs $t$ (grid graphs).}
+\end{figure}
+
+\section{Scaling with n (Selected)}
+The plotting pipeline also generates size-scaling curves for each fixed $t$.
+Below we include the combined all-family scaling plots for $t=3$ and $t=10$.
+
+\subsection{t = 3}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/runtime_by_n_t3.png}
+  \caption{Runtime vs $n$ at $t=3$ (all families).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/sparsity_by_n_t3.png}
+  \caption{Sparsity ratio vs $n$ at $t=3$ (all families).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/max_stretch_by_n_t3.png}
+  \caption{Max stretch vs $n$ at $t=3$ (all families).}
+\end{figure}
+
+\subsection{t = 10}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/runtime_by_n_t10.png}
+  \caption{Runtime vs $n$ at $t=10$ (all families).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/sparsity_by_n_t10.png}
+  \caption{Sparsity ratio vs $n$ at $t=10$ (all families).}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{../results/plots/all_families/max_stretch_by_n_t10.png}
+  \caption{Max stretch vs $n$ at $t=10$ (all families).}
+\end{figure}
+
+\section{Tables: Aggregated Results by t}
+The following tables summarize the combined benchmark CSV (\texttt{results/csv/all\_families.csv}).
+Note that the dedicated 3-spanner construction only runs at $t=3$, so it only appears in that table.
+
+\subsection{t = 1}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrrrr}
+    \toprule
+    Algorithm & Avg Runtime (ms) & Avg Edges & Avg Max Stretch & Avg Sparsity \\
+    \midrule
+    \input{results_table_t1.tex}
+    \bottomrule
+  \end{tabular}
+  \caption{Average metrics over the benchmark set for $t=1$.}
+\end{table}
+
+\subsection{t = 1.5}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrrrr}
+    \toprule
+    Algorithm & Avg Runtime (ms) & Avg Edges & Avg Max Stretch & Avg Sparsity \\
+    \midrule
+    \input{results_table_t1p5.tex}
+    \bottomrule
+  \end{tabular}
+  \caption{Average metrics over the benchmark set for $t=1.5$.}
+\end{table}
+
+\subsection{t = 2}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrrrr}
+    \toprule
+    Algorithm & Avg Runtime (ms) & Avg Edges & Avg Max Stretch & Avg Sparsity \\
+    \midrule
+    \input{results_table_t2.tex}
+    \bottomrule
+  \end{tabular}
+  \caption{Average metrics over the benchmark set for $t=2$.}
+\end{table}
+
+\subsection{t = 3}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrrrr}
+    \toprule
+    Algorithm & Avg Runtime (ms) & Avg Edges & Avg Max Stretch & Avg Sparsity \\
+    \midrule
+    \input{results_table_t3.tex}
+    \bottomrule
+  \end{tabular}
+  \caption{Average metrics over the benchmark set for $t=3$.}
+\end{table}
+
+\subsection{t = 5}
 \begin{table}[H]
   \centering
   \begin{tabular}{lrrrr}
@@ -363,6 +589,19 @@ For the greedy baseline, the maximum stretch increases sharply with $t$ because 
     \bottomrule
   \end{tabular}
   \caption{Average metrics over the benchmark set for $t=5$.}
+\end{table}
+
+\subsection{t = 10}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrrrr}
+    \toprule
+    Algorithm & Avg Runtime (ms) & Avg Edges & Avg Max Stretch & Avg Sparsity \\
+    \midrule
+    \input{results_table_t10.tex}
+    \bottomrule
+  \end{tabular}
+  \caption{Average metrics over the benchmark set for $t=10$.}
 \end{table}
 
 \noindent\textbf{How to read this table.}
@@ -376,9 +615,10 @@ This project delivers a complete and extensible $t$-spanner experimentation fram
 \begin{itemize}
   \item primary Baswana-Sen implementation,
   \item three Section 5 simulation variants,
+  \item dedicated 3-spanner construction for $t=3$,
   \item baseline comparisons,
-  \item correctness checking in Python and C++,
-  \item datasets, automated tests, benchmark scripts, plots, and documented proof notes.
+  \item correctness checking in Python,
+  \item automated tests, benchmark scripts, plots, and documented proof notes.
 \end{itemize}
 The main empirical takeaway is that the Baswana--Sen family produces very low observed stretch while keeping edge counts reasonably small, and that changing $t$ affects different algorithms in different ways: for round-based constructions it changes the number of rounds (and thus runtime), while for greedy-style approaches it directly changes how aggressively edges can be removed.
 
@@ -393,9 +633,11 @@ and (iv) integrate more formal theorem environments into the report if a fully f
 \chapter{Reproducibility Commands}
 \begin{verbatim}
 python -m pip install -r requirements.txt
-python -m pip install -e .
 python -m pytest -q
-./run.sh
+bash ./run.sh --clean
+
+cd report
+pdflatex main.tex
 \end{verbatim}
 
 \chapter{References}
