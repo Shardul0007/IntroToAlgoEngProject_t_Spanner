@@ -1,5 +1,5 @@
-﻿from tspanner.checker import check_t_spanner
-from tspanner.graph import WeightedGraph
+﻿from checker import check_t_spanner
+from utils.graph import WeightedGraph
 
 
 def test_checker_detects_valid_spanner() -> None:

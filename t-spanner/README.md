@@ -1,95 +1,105 @@
-﻿# t-spanner
+# t-spanner
 
-IAE Project workspace for implementing and evaluating weighted `t`-spanner constructions.
+Clean project layout for benchmarking weighted `t`-spanner algorithms.
 
-## What is implemented
+## What is in scope
 
-- Baswana-Sen randomized weighted `(2k-1)`-spanner construction (`t >= 3`)
-- Dense and sparse graph generators
-- Section 5.1 distributed simulation (round/message metrics)
-- Section 5.2 external-memory simulation (scan/sort/I/O metrics)
-- Section 5.3 parallel CRCW PRAM simulation (parallel step/work metrics)
-- Baselines:
-  - Althofer et al. greedy exact baseline
-  - Thorup-Zwick-inspired baseline (then repaired to exact `t`-spanner)
-- Correctness checking:
-  - Python checker (`Floyd-Warshall`/`Dijkstra` hybrid)
-  - C++ checker (`correctness/checker.cpp`) with JSON stats output
-- Benchmark scripts, CSV metrics, and generated comparison plots
-- Proof/math notes and a full LaTeX report source
+Algorithms:
 
-## Directory layout
+- `greedy_althofer`
+- `baswana_sen`
+- `external_memory`
+- `distributed`
+- `parallel`
 
-- `code/` source code package (the `tspanner` Python package)
-- `tests/` pytest unit tests
-- `scripts/` runnable scripts for dataset generation variants and batch runs
-- `datasets/` input graphs (`external/` and `generated/`)
-- `artifacts/` outputs (plots and exported spanners)
-- `metrics/` CSV/JSON metrics (benchmarks, per-run, summaries)
-- `correctness/` Python and C++ correctness checkers
-- `docs/` dataset terms/licensing notes
-- `report/` LaTeX report and figures
+Graph families used by the benchmark workflow:
 
-Notes/proofs live under `report/notes/`.
+- tree graphs
+- complete graphs
+- Erdős–Rényi graphs
 
-## Setup
+## Directory structure
 
-```bash
-python -m pip install -r requirements.txt
-python -m pip install -e .
+```text
+t-spanner/
+├── run.sh
+├── README.md
+├── requirements.txt
+├── pyproject.toml
+├── code/tspanner/
+├── correctness/
+├── results/
+├── report/
+└── tests/
 ```
 
-## Quick start
+Meaning:
 
-Generate a dense graph:
+- `run.sh`: the only user-facing benchmark entrypoint
+- `code/tspanner/`: algorithm implementations and internal benchmark driver
+- `results/`: generated output directory
+- `report/`: LaTeX report source
+- `tests/`: automated checks
 
-```bash
-python -m tspanner generate-graph dense 30 datasets/generated/manual/my_dense.txt --density 0.7 --seed 11
-```
+## How to run
 
-Run Baswana-Sen on a graph:
-
-```bash
-python -m tspanner run baswana_sen datasets/generated/manual/my_dense.txt 5 artifacts/runs --seed 7
-```
-
-Check correctness (Python checker):
+Install dependencies:
 
 ```bash
-python correctness/floyd_warshall_checker.py \
-  --original datasets/generated/manual/my_dense.txt \
-  --spanner artifacts/runs/my_dense.baswana_sen.spanner.txt \
-  --t 5
+python3 -m pip install -r requirements.txt
 ```
 
-Run unit tests:
+Run the full benchmark suite:
 
 ```bash
-python -m pytest -q
+./run.sh
 ```
 
-Benchmark and generate plots:
+This generates:
+
+- input graphs in `results/graphs/`
+- output spanners in `results/spanners/`
+- per-run JSON in `results/metrics/`
+- CSV summaries in `results/csv/`
+- plots in `results/plots/`
+- run metadata in `results/manifest.json`
+
+Pass custom options to the same script:
 
 ```bash
-python -m tspanner benchmark \
-  "datasets/generated/*/*.txt" \
-  --t-values 3,5,7 \
-  --out-csv metrics/benchmarks/benchmark.csv \
-  --plots-dir artifacts/plots
+./run.sh --n-values 16,32 --t-values 3,5 --graphs-per-family 2
 ```
 
-## Report
+Run tests:
 
-LaTeX source is at `report/main.tex`.
+```bash
+python3 -m pytest -q
+```
 
-Compile locally when TeX is available:
+Run the correctness checker manually:
+
+```bash
+python3 correctness/floyd_warshall_checker.py \
+  --original results/graphs/trees/tree-n16-sample1.txt \
+  --spanner results/spanners/trees/tree-n16-sample1.t3.greedy_althofer.txt \
+  --t 3
+```
+
+Build the report manually if you use LaTeX tools locally:
 
 ```bash
 cd report
 pdflatex main.tex
-makeindex main
-pdflatex main.tex
-pdflatex main.tex
 ```
 
-(`pdflatex` is not installed in this environment right now, so the report source is provided and ready to compile.)
+## Internal Python files
+
+These are not meant to be run directly in normal use:
+
+- `code/tspanner/spanner_greedy.py`: Althöfer greedy baseline
+- `code/tspanner/spanner_baswana.py`: Baswana-Sen implementation
+- `code/tspanner/distributed.py`: distributed simulation wrapper
+- `code/tspanner/external_memory.py`: external-memory simulation wrapper
+- `code/tspanner/parallel.py`: CRCW PRAM simulation wrapper
+- `code/tspanner/results_suite.py`: benchmark driver used by `run.sh`
+- `code/tspanner/checker.py`: shared correctness logic

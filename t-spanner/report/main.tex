@@ -77,33 +77,30 @@ Our goals are both algorithmic (implement and compare multiple constructions) an
 In particular, we want each algorithm to be runnable end-to-end on a directory of datasets, producing a spanner, verifying stretch, and emitting comparable metrics.
 \begin{itemize}
   \item Implement Baswana-Sen weighted spanner construction.
-  \item Implement dense/sparse graph generation and dataset workflow.
+  \item Implement a clean benchmark workflow over tree, complete, and Erd\H{o}s--R\'enyi graph families.
   \item Add Section 5.1 distributed, 5.2 external-memory, 5.3 CRCW-PRAM variants.
-  \item Compare against Alth\"ofer greedy baseline and Thorup-Zwick-inspired baseline.
-  \item Build correctness checkers (Python Floyd-Warshall and advanced C++ checker).
+  \item Compare Baswana-Sen and its variants against the Alth\"ofer greedy baseline.
+  \item Build a correctness checker and reproducible benchmark pipeline.
   \item Produce metrics, plots, and a reproducible report.
 \end{itemize}
 
 \chapter{Repository Structure}
-The repository is organized to make the experimental workflow clear: \textbf{datasets} are inputs, while \textbf{artifacts} and \textbf{metrics} are outputs.
-This separation avoids mixing generated results with input graphs, and makes it easier to re-run experiments and compare new algorithm variants.
-The Python implementation is an installable package, which eliminates fragile path hacks and allows the same entry points to be used from tests, scripts, and CLI.
+The repository is organized around a single benchmark entrypoint.
+Fixed datasets are stored separately from generated benchmark outputs, and the implementation lives in a small Python package so that tests and helper scripts share the same core code.
 
 \section{Top-Level Layout}
 \begin{itemize}
   \item \texttt{code/}: implementation package at \texttt{code/tspanner/}
-  \item \texttt{scripts/}: runnable scripts for dataset generation and batch runs
+  \item \texttt{run.sh}: single user-facing benchmark entrypoint
   \item \texttt{tests/}: pytest unit tests
-  \item \texttt{datasets/}: input graphs (external and generated)
-  \item \texttt{artifacts/}: outputs (plots and exported spanner graphs)
-  \item \texttt{metrics/}: benchmark CSVs, per-run JSON, and summaries
-  \item \texttt{docs/}: dataset terms and licensing notes
-  \item \texttt{correctness/}: Python + C++ correctness checkers
+  \item \texttt{datasets/}: fixed external input graphs
+  \item \texttt{results/}: generated graphs, spanners, CSV summaries, JSON metrics, and plots
+  \item \texttt{correctness/}: Python correctness checker
   \item \texttt{report/}: this report (LaTeX), included figures, and \texttt{notes/}
 \end{itemize}
 For day-to-day use, the typical flow is:
-(i) generate or add datasets under \texttt{datasets/},
-(ii) run \texttt{python -m tspanner benchmark ...} to produce metrics and plots,
+(i) optionally inspect the curated external datasets under \texttt{datasets/},
+(ii) run \texttt{./run.sh} to produce metrics and plots,
 and (iii) include the resulting figures in \texttt{report/figures/} to compile the PDF report.
 
 \chapter{Algorithms Implemented}
@@ -160,49 +157,43 @@ Implemented as a CRCW-PRAM style simulation with:
 \index{CRCW PRAM}
 
 \section{Baselines}
-To make experimental results interpretable, we include two baseline constructions with different trade-offs:
+To make experimental results interpretable, we include a single exact baseline construction:
 \begin{itemize}
   \item Alth\"ofer et al. greedy weighted spanner baseline (exact).
-  \item Thorup-Zwick-inspired randomized baseline (followed by exact repair).
 \end{itemize}
 The greedy baseline is conceptually simple but tends to be more expensive because it repeatedly checks whether candidate edges are necessary.
-The Thorup--Zwick-inspired baseline is designed to be fast and sparse in practice, but since it is a heuristic in this codebase, we apply the same deterministic repair step used elsewhere to guarantee correctness at the requested $t$.
 \index{Alth\"ofer baseline}
-\index{Thorup-Zwick}
 
 \chapter{Graph Generation, Datasets, and Tests}
 \section{Graph Generators}
 All datasets are stored as simple text files describing weighted undirected graphs.
 The generators are designed to produce connected graphs so that stretch statistics are meaningful across all vertex pairs.
-We support both dense and sparse families to stress different behaviors: dense graphs provide many alternative paths, while sparse graphs make it harder to preserve distances without adding edges.
+The benchmark workflow uses three graph families to stress distinct behaviors.
 \begin{itemize}
-  \item Dense generator: connected random weighted graphs with configurable density.
-  \item Sparse generator: random spanning tree plus extra random edges to target average degree.
+  \item Tree graphs: the sparsest connected case, where preserving distances is easiest to validate.
+  \item Complete graphs: the densest case, with many alternative weighted routes.
+  \item Erd\H{o}s--R\'enyi graphs: random connected graphs spanning intermediate densities.
 \end{itemize}
 
 Weights are sampled as positive values; since the graph is weighted, the spanner must preserve weighted shortest paths rather than hop counts.
 This makes correctness checking more expensive than in unweighted graphs and is one motivation for keeping the dataset workflow explicit and reproducible.
 
 \section{Datasets}
-We separate datasets into \emph{external} inputs (hand-curated or user-provided) and \emph{generated} inputs (produced by the scripts).
-This makes it clear which graphs are intended as stable regression tests versus large-scale benchmark inputs.
+The active workflow generates benchmark inputs directly as part of the run.
 \begin{itemize}
-  \item Curated datasets: \texttt{datasets/external/curated/}
-  \item Auto-generated dense datasets: \texttt{datasets/generated/dense/}
-  \item Auto-generated sparse datasets: \texttt{datasets/generated/sparse/}
-  \item External user datasets: \texttt{datasets/external/}
+  \item Generated input graphs: \texttt{results/graphs/}
+  \item Generated spanners: \texttt{results/spanners/}
+  \item CSV summaries and plots: \texttt{results/csv/} and \texttt{results/plots/}
 \end{itemize}
-Curated graphs are small enough to run end-to-end checking quickly and are useful for debugging and regression.
-Generated graphs cover a broader range of sizes and densities so that scaling trends can be observed.
+Each invocation of \texttt{./run.sh} rebuilds tree, complete, and Erd\H{o}s--R\'enyi inputs and writes the full benchmark output to \texttt{results/}.
 
 \section{Testing}
-Testing is structured to catch both algorithmic mistakes (incorrect stretch) and engineering regressions (CLI and file IO behavior).
+Testing is structured to catch both algorithmic mistakes (incorrect stretch) and engineering regressions (file IO and benchmark-driver behavior).
 Unit tests validate core invariants on small graphs.
-The dataset suite script exercises the real ``load dataset $\rightarrow$ build spanner $\rightarrow$ check/repair $\rightarrow$ emit metrics'' pipeline.
+The benchmark driver exercises the real ``generate graph $\rightarrow$ build spanner $\rightarrow$ check/repair $\rightarrow$ emit metrics'' pipeline.
 \begin{itemize}
   \item Unit tests: \texttt{python -m pytest -q}
-  \item Dataset-run script: \texttt{python scripts/run\_dataset\_suite.py ...}
-  \item Benchmark+plot: \texttt{python -m tspanner benchmark ...}
+  \item Benchmark+plot: \texttt{./run.sh}
 \end{itemize}
 
 \chapter{Correctness Checking}
@@ -216,14 +207,8 @@ The Python checker computes all-pairs distances and verifies:
 It reports status, max/average stretch, violating pairs, and sparsity ratio.
 For small graphs, Floyd--Warshall is convenient and simple; for larger graphs, all-pairs Dijkstra is used to reduce constant factors and avoid cubic-time blowups.\index{Floyd-Warshall}
 
-\section{Advanced C++ Checker}
-The C++ checker in \texttt{correctness/checker.cpp} provides an independent implementation of the same verification logic.
-It is useful for cross-checking results and for faster runs when Python checking becomes expensive.
-It prints JSON with additional run fields (phase edges/times when available) and checker runtime.
-
 \chapter{Proofs and Mathematical Notes}
 This chapter collects proof sketches and correctness details used throughout the project.
-Full working notes live in \texttt{report/notes/}.
 
 \section{Preliminaries}
 Let $G=(V,E,w)$ be an undirected weighted graph with positive weights, and let $d_G(\cdot,\cdot)$ denote shortest-path distance in $G$.
@@ -341,7 +326,6 @@ Absolute runtimes depend on the machine and Python interpreter, so the main purp
 For the Baswana--Sen family (and its Section~5 simulations), runtime is relatively low and increases slightly as $t$ increases.
 This matches the implementation choice $k=\lfloor (t+1)/2 \rfloor$: larger $t$ implies larger $k$, which means more clustering rounds and therefore more per-round bookkeeping.
 In contrast, the greedy baseline shows a small decrease in runtime as $t$ increases because the constraint becomes looser: a larger stretch budget allows the algorithm to accept a sparser solution with fewer expensive ``is this edge necessary?'' checks.
-The Thorup--Zwick-inspired heuristic is comparatively expensive in this benchmark configuration because it performs additional sampling and shortest-path computations (and then repair), so its runtime remains high and varies only mildly with $t$.
 
 \section{Edges vs t}
 \begin{figure}[H]
@@ -354,7 +338,7 @@ The Thorup--Zwick-inspired heuristic is comparatively expensive in this benchmar
 Across algorithms, increasing $t$ generally allows a sparser spanner, so edge counts tend to decrease from $t=3$ to $t=5$.
 For the Baswana--Sen family, the edge count then flattens (and can even rise slightly) at $t=7$.
 This is expected in a practical implementation for two reasons: (i) the construction is randomized, so sampling variance can lead to small non-monotonic changes at different $t$, and (ii) the deterministic repair pass may add edges when the randomized skeleton happens to miss a difficult pair, which can offset sparsification.
-The greedy and Thorup--Zwick-like baselines are more monotone here because they explicitly trade edges for stretch: as $t$ increases, they can keep fewer edges while still satisfying the looser constraint.
+The greedy baseline is more monotone here because it explicitly trades edges for stretch: as $t$ increases, it can keep fewer edges while still satisfying the looser constraint.
 
 \section{Max Stretch vs t}
 \begin{figure}[H]
@@ -367,7 +351,6 @@ The greedy and Thorup--Zwick-like baselines are more monotone here because they 
 For the Baswana--Sen family, the maximum observed stretch stays close to $1$ (around $1.1$--$1.35$ in these runs) even as $t$ increases.
 This indicates that the constructions typically preserve distances much better than the worst-case bound, and that repair only needs to make small corrections.
 For the greedy baseline, the maximum stretch increases sharply with $t$ because the algorithm uses the available stretch budget to become extremely sparse; as the constraint relaxes, it is willing to accept longer detours, so the maximum observed stretch rises toward the allowed limit.
-The Thorup--Zwick-like heuristic shows a moderate increase: it becomes sparser with larger $t$, but the structure induced by landmark sampling still preserves many distances well, keeping max stretch far below $t$.
 
 \section{Table: Aggregated Results for t=5}
 \begin{table}[H]
@@ -412,10 +395,7 @@ and (iv) integrate more formal theorem environments into the report if a fully f
 python -m pip install -r requirements.txt
 python -m pip install -e .
 python -m pytest -q
-python -m tspanner benchmark "datasets/generated/*/*.txt" \
-  --t-values 3,5,7 \
-  --out-csv metrics/benchmarks/benchmark.csv \
-  --plots-dir artifacts/plots
+./run.sh
 \end{verbatim}
 
 \chapter{References}
@@ -428,9 +408,6 @@ Surender Baswana and Sandeep Sen,
 Ingo Alth\"ofer et al.,
 \textit{On sparse spanners of weighted graphs}.
 
-\bibitem{thorup-zwick}
-Mikkel Thorup and Uri Zwick,
-\textit{Approximate distance oracles}.
 \end{thebibliography}
 
 \printindex
